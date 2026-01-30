@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🦦 CapiBot Snake Game</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            font-family: 'Courier New', monospace;
+        }
+        
+        .game-container {
+            text-align: center;
+        }
+        
+        h1 {
+            color: #0f0;
+            margin-bottom: 10px;
+            text-shadow: 0 0 10px #0f0;
+            font-size: 2rem;
+        }
+        
+        .subtitle {
+            color: #aaa;
+            margin-bottom: 20px;
+            font-size: 0.9rem;
+        }
+        
+        #gameCanvas {
+            border: 3px solid #0f0;
+            box-shadow: 0 0 20px rgba(0, 255, 0, 0.3);
+            background: #000;
+        }
+        
+        .score-board {
+            display: flex;
+            justify-content: center;
+            gap: 30px;
+            margin-top: 15px;
+            color: #0f0;
+            font-size: 1.2rem;
+        }
+        
+        .controls {
+            margin-top: 20px;
+            color: #666;
+            font-size: 0.85rem;
+        }
+        
+        .game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            padding: 30px;
+            border: 2px solid #f00;
+            border-radius: 10px;
+            display: none;
+            text-align: center;
+        }
+        
+        .game-over h2 {
+            color: #f00;
+            margin-bottom: 15px;
+        }
+        
+        .game-over p {
+            color: #fff;
+            margin-bottom: 20px;
+        }
+        
+        .btn {
+            background: #0f0;
+            color: #000;
+            border: none;
+            padding: 10px 20px;
+            font-size: 1rem;
+            cursor: pointer;
+            font-family: 'Courier New', monospace;
+            font-weight: bold;
+        }
+        
+        .btn:hover {
+            background: #0c0;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1>🦦 CAPIBOT SNAKE</h1>
+        <p class="subtitle">Criado pelo gênio das capivaras!</p>
+        <canvas id="gameCanvas" width="400" height="400"></canvas>
+        <div class="score-board">
+            <div>🍎 Maçãs: <span id="score">0</span></div>
+            <div>🏆 Recorde: <span id="highScore">0</span></div>
+        </div>
+        <div class="controls">
+            Use as setas ⬆️ ⬇️ ⬅️ ➡️ para controlar a cobra!<br>
+            Pressione ESPAÇO para pausar
+        </div>
+    </div>
+    
+    <div class="game-over" id="gameOver">
+        <h2>GAME OVER!</h2>
+        <p>Sua pontuação: <span id="finalScore">0</span></p>
+        <button class="btn" onclick="resetGame()">JOGAR NOVAMENTE</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+        const highScoreElement = document.getElementById('highScore');
+        const gameOverScreen = document.getElementById('gameOver');
+        const finalScoreElement = document.getElementById('finalScore');
+
+        // Configurações
+        const gridSize = 20;
+        const tileCount = canvas.width / gridSize;
+
+        let snake = [{x: 10, y: 10}];
+        let food = {};
+        let dx = 0;
+        let dy = 0;
+        let score = 0;
+        let highScore = 0;
+        let gameLoop;
+        let isPaused = false;
+
+        // Gerar comida aleatória
+        function generateFood() {
+            food = {
+                x: Math.floor(Math.random() * tileCount),
+                y: Math.floor(Math.random() * tileCount)
+            };
+            // Evitar que a comida nasça em cima da cobra
+            for (let segment of snake) {
+                if (segment.x === food.x && segment.y === food.y) {
+                    generateFood();
+                    break;
+                }
+            }
+        }
+
+        // Desenhar jogo
+        function draw() {
+            // Limpar canvas
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Desenhar cobra
+            snake.forEach((segment, index) => {
+                if (index === 0) {
+                    // Cabeça
+                    ctx.fillStyle = '#0f0';
+                    ctx.shadowBlur = 10;
+                    ctx.shadowColor = '#0f0';
+                } else {
+                    // Corpo
+                    ctx.fillStyle = '#0a0';
+                    ctx.shadowBlur = 0;
+                }
+                ctx.fillRect(segment.x * gridSize, segment.y * gridSize, gridSize - 2, gridSize - 2);
+            });
+            ctx.shadowBlur = 0;
+
+            // Desenhar comida
+            ctx.fillStyle = '#f00';
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = '#f00';
+            ctx.fillRect(food.x * gridSize, food.y * gridSize, gridSize - 2, gridSize - 2);
+            ctx.shadowBlur = 0;
+
+            // Desenhar grade sutil
+            ctx.strokeStyle = '#111';
+            ctx.lineWidth = 0.5;
+            for (let i = 0; i < tileCount; i++) {
+                ctx.beginPath();
+                ctx.moveTo(i * gridSize, 0);
+                ctx.lineTo(i * gridSize, canvas.height);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(0, i * gridSize);
+                ctx.lineTo(canvas.width, i * gridSize);
+                ctx.stroke();
+            }
+        }
+
+        // Atualizar jogo
+        function update() {
+            if (isPaused) return;
+
+            const head = {x: snake[0].x + dx, y: snake[0].y + dy};
+
+            // Colisão com paredes
+            if (head.x < 0 || head.x >= tileCount || head.y < 0 || head.y >= tileCount) {
+                gameOver();
+                return;
+            }
+
+            // Colisão com próprio corpo
+            for (let segment of snake) {
+                if (head.x === segment.x && head.y === segment.y) {
+                    gameOver();
+                    return;
+                }
+            }
+
+            snake.unshift(head);
+
+            // Comer comida
+            if (head.x === food.x && head.y === food.y) {
+                score++;
+                scoreElement.textContent = score;
+                generateFood();
+            } else {
+                snake.pop();
+            }
+        }
+
+        // Game Over
+        function gameOver() {
+            clearInterval(gameLoop);
+            if (score > highScore) {
+                highScore = score;
+                highScoreElement.textContent = highScore;
+            }
+            finalScoreElement.textContent = score;
+            gameOverScreen.style.display = 'block';
+        }
+
+        // Resetar jogo
+        function resetGame() {
+            snake = [{x: 10, y: 10}];
+            dx = 0;
+            dy = 0;
+            score = 0;
+            scoreElement.textContent = score;
+            isPaused = false;
+            gameOverScreen.style.display = 'none';
+            generateFood();
+            gameLoop = setInterval(() => {
+                update();
+                draw();
+            }, 100);
+        }
+
+        // Controles
+        document.addEventListener('keydown', (e) => {
+            if (gameOverScreen.style.display === 'block' && e.key !== 'Enter') return;
+            
+            switch(e.key) {
+                case 'ArrowUp':
+                    if (dy === 0) { dx = 0; dy = -1; }
+                    break;
+                case 'ArrowDown':
+                    if (dy === 0) { dx = 0; dy = 1; }
+                    break;
+                case 'ArrowLeft':
+                    if (dx === 0) { dx = -1; dy = 0; }
+                    break;
+                case 'ArrowRight':
+                    if (dx === 0) { dx = 1; dy = 0; }
+                    break;
+                case ' ':
+                    e.preventDefault();
+                    isPaused = !isPaused;
+                    break;
+                case 'Enter':
+                    if (gameOverScreen.style.display === 'block') {
+                        resetGame();
+                    }
+                    break;
+            }
+        });
+
+        // Iniciar jogo
+        generateFood();
+        gameLoop = setInterval(() => {
+            update();
+            draw();
+        }, 100);
+    </script>
+</body>
+</html>
